@@ -1,0 +1,269 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 3px;
+    background: transparent;
+    font-family: Arial, sans-serif;
+}
+
+.voice-box {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    background: transparent;
+}
+
+.mic-button {
+    width: 48px;
+    height: 48px;
+    border: 1px solid #DCCCF5;
+    border-radius: 50%;
+    background: #F3EDFF;
+    color: #76549C;
+    font-size: 22px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: 0.2s ease;
+    outline: none;
+}
+
+.mic-button:hover {
+    background: #E5D8FA;
+    transform: scale(1.05);
+}
+
+.mic-button.active {
+    background: #A987D5;
+    color: white;
+    border-color: #A987D5;
+    box-shadow: 0 0 0 5px #E8DDF8;
+}
+
+.mic-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+</style>
+</head>
+
+<body>
+
+<div class="voice-box">
+
+    <button class="mic-button" id="micButton" title="Voice input">
+        🎤
+    </button>
+
+</div>
+
+<script>
+
+// =====================================
+// STREAMLIT COMMUNICATION
+// =====================================
+
+function sendToStreamlit(type, data = {}) {
+
+    window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: type,
+        ...data
+    }, "*");
+
+}
+
+function setComponentValue(value) {
+
+    sendToStreamlit("streamlit:setComponentValue", {
+        value: value
+    });
+
+}
+
+function componentReady() {
+
+    sendToStreamlit("streamlit:componentReady", {
+        apiVersion: 1
+    });
+
+    sendToStreamlit("streamlit:setFrameHeight", {
+        height: 60
+    });
+
+}
+
+// =====================================
+// VOICE RECOGNITION
+// =====================================
+
+const micButton = document.getElementById("micButton");
+
+const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+let recognition = null;
+let isListening = false;
+let finalText = "";
+let currentText = "";
+
+if (SpeechRecognition) {
+
+    recognition = new SpeechRecognition();
+
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    // Browser speech recognition language
+    recognition.lang = "en-IN";
+
+    recognition.onstart = function() {
+
+        isListening = true;
+
+        micButton.classList.add("active");
+        micButton.textContent = "⏹";
+        micButton.title = "Stop voice";
+
+    };
+
+    recognition.onresult = function(event) {
+
+        let interimText = "";
+
+        for (
+            let i = event.resultIndex;
+            i < event.results.length;
+            i++
+        ) {
+
+            const transcript =
+                event.results[i][0].transcript;
+
+            if (event.results[i].isFinal) {
+
+                finalText += transcript + " ";
+
+            } else {
+
+                interimText += transcript;
+
+            }
+
+        }
+
+        currentText =
+            (finalText + interimText).trim();
+
+        if (currentText) {
+            setComponentValue(currentText);
+        }
+
+    };
+
+    recognition.onerror = function(event) {
+
+        console.log("Voice error:", event.error);
+
+        if (
+            event.error === "not-allowed" ||
+            event.error === "service-not-allowed"
+        ) {
+
+            isListening = false;
+
+            micButton.classList.remove("active");
+            micButton.textContent = "🎤";
+
+        }
+
+    };
+
+    recognition.onend = function() {
+
+        if (isListening) {
+
+            try {
+                recognition.start();
+            } catch (error) {
+                console.log(error);
+            }
+
+        } else {
+
+            micButton.classList.remove("active");
+            micButton.textContent = "🎤";
+            micButton.title = "Voice input";
+
+        }
+
+    };
+
+    // =====================================
+    // SINGLE MICROPHONE BUTTON
+    // =====================================
+
+    micButton.onclick = function() {
+
+        if (!isListening) {
+
+            finalText = "";
+            currentText = "";
+
+            try {
+
+                recognition.start();
+
+            } catch (error) {
+
+                console.log(error);
+
+            }
+
+        } else {
+
+            isListening = false;
+
+            recognition.stop();
+
+            micButton.classList.remove("active");
+            micButton.textContent = "🎤";
+
+            if (currentText.trim()) {
+                setComponentValue(currentText.trim());
+            }
+
+        }
+
+    };
+
+} else {
+
+    micButton.disabled = true;
+
+    micButton.title =
+        "Speech recognition is not supported. Use Chrome.";
+
+}
+
+componentReady();
+
+</script>
+
+</body>
+</html>
